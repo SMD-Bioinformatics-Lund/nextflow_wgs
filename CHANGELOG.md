@@ -1,3 +1,8 @@
+### Unreleased
+
+#### Changed
+* Updated AnnotSV + annotations to v3.5.10
+
 ### 3.30.0
 
 #### Changed
