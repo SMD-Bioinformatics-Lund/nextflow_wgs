@@ -131,7 +131,8 @@ workflow {
 		params.rCRS_fasta,
 		"/access/${params.subdir}/bam",
         val_use_targeted_qc,
-        val_run_peddy_qc
+        val_run_peddy_qc,
+        params.annotsv_annotations
 	)
 
 	ch_versions = ch_versions.mix(NEXTFLOW_WGS.out.versions).collect()
@@ -248,6 +249,7 @@ workflow NEXTFLOW_WGS {
 	val_mito_bam_accessdir                     // string:  Access path used in mitochondrial BAM output metadata.
     val_use_targeted_qc                        // bool:    Whether to restrict QC to target intervals and collect coverage and hybrid-selection metrics.
     val_run_peddy_qc                           // bool:    Whether to run Peddy QC and its CDM conversion.
+    val_annotsv_annotations                    // string:  Absolute path to the AnnotSV annotations directory.
 
 	main:
 	// Output channels:
@@ -752,7 +754,7 @@ workflow NEXTFLOW_WGS {
 			}
 		filter_proband_null_calls(ch_filter_proband_null_calls_in)
 		tdup_to_dup(filter_proband_null_calls.out.filtered_vcf)
-		annotsv(tdup_to_dup.out.renamed_vcf)
+		annotsv(tdup_to_dup.out.renamed_vcf, val_annotsv_annotations)
 		vep_sv(tdup_to_dup.out.renamed_vcf)
 		postprocess_vep_sv(vep_sv.out.vep_sv_vcf)
 		artefact(postprocess_vep_sv.out.merged_processed_vcf)
@@ -2728,6 +2730,7 @@ process annotsv {
 
 	input:
 		tuple val(group), val(id), path(sv_vcf)
+		val annotsv_annotations
 
 	output:
 		tuple val(group), path("${group}_annotsv.tsv"), emit: annotsv_tsv
@@ -2738,7 +2741,7 @@ process annotsv {
 		"""
 		AnnotSV -SvinputFile ${sv_vcf} \\
 			-annotationMode full \\
-			-annotationsDir $params.ANNOTSV_DB \\
+			-annotationsDir "${annotsv_annotations}" \\
 			-outputDir ${group} \\
 			-includeCI 0 \\
 			-genomeBuild GRCh38
