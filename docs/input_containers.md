@@ -95,20 +95,6 @@ Different versions of the twist-myeloid container are used for the `cnv-kit` and
 
 **FIXME**: While we still use this container, would we include the recipe?
 
-## AnnotSV
-
-A repository containing the recipe to build the AnnotSV container can be retrieved as such:
-
-```
-git clone https://github.com/Clinical-Genomics-Lund/annotsv_container.git
-```
-
-To build the container, `cd` into the repository and run the following command:
-
-```
-sudo singularity build annotsv.v2.3.sif Singularity
-```
-
 ## POD
 
 A POD container can be built using the recipe found [here](https://github.com/Clinical-Genomics-Lund/nextflow_wgs/tree/master/container/pod).
