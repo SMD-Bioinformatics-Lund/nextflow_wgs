@@ -18,7 +18,18 @@ git clone https://github.com/Clinical-Genomics-Lund/nextflow_wgs.git
 
 ## The `nextflow.config` file
 
-This file contains various settings and annotation files required to run the pipeline. Template config files (used if running on Hopper or Trannel in Lund) are found in the `configs` folder. Copy the file next to your `main.nf` file and adjust it to your needs. More information on the annotation files are found in the [annotation files section](annotation_files.md).
+Hopper and Hollywood have their own entry configs under `configs/`. Each sets the resource mount, results directory, Slurm queue, CPU settings, and Singularity binds before including `nextflow.common.config`. The common file defines the resource paths, reference profiles, and assay profiles.
+
+Select the cluster config from the repository root. For example, on Hollywood:
+
+```bash
+nextflow -C configs/nextflow.hollywood.config run main.nf \
+    -profile hg38_masked,wgs --csv path/to/input.csv
+```
+
+Use `configs/nextflow.hopper.config` for Hopper. If you also use settings from a site or user config, keep those automatic layers by putting an `includeConfig 'configs/nextflow.hollywood.config'` line in your local `nextflow.config` and running without `-C`. The deployment layout also supports copying the cluster entry file to `nextflow.config` next to `main.nf` if you copy `nextflow.common.config` alongside it.
+
+Trannel has a standalone config under `configs/`. See the [annotation files section](annotation_files.md) for resource details.
 
 ## Dependencies
 

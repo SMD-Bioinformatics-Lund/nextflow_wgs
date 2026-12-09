@@ -60,7 +60,8 @@ if [[ "${response}" =~ ^[Yy]$ ]]; then
     # Copy modules
     scp -r "${DIR}/modules" "${DEST}"
 
-    # Copy configuration file
+    # Copy the shared config beside the Hopper entry config
+    scp "${DIR}/configs/nextflow.common.config" "${DEST}"
     scp "${DIR}/configs/nextflow.hopper.config" "${DEST}/nextflow.config"
 
     # Copy other files
