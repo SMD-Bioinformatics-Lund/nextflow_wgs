@@ -11,6 +11,7 @@
 
 #### Changed
 * Make loqusdb export platform-specific
+* Pass Gens inputs through workflow inputs
 
 #### Fixed
 
