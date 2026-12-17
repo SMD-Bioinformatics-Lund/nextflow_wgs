@@ -1,5 +1,8 @@
 ### Unreleased
 
+#### Added 
+* Add Github repo `CODEOWNERS` file
+
 #### Changed
 * Updated AnnotSV + annotations to v3.5.10
 * Pass the AnnotSV annotation db dirpath as a workflow input
