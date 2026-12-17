@@ -1,12 +1,22 @@
-# CHANGELOG
+### Unreleased
 
-### [Unreleased]
+#### Changed
+* Updated AnnotSV + annotations to v3.5.10
+* Pass the AnnotSV annotation db dirpath as a workflow input
 
-#### Added 
+### 3.30.0
+
+#### Changed
+* Make loqusdb export platform-specific
+* Pass Gens inputs through workflow inputs
+
+#### Fixed
+
+### 3.29.1
 
 #### Changed
 * Update fastp to v1.4.0
-* Pass Gens inputs through workflow inputs
+* Specify genome build in loqusdb load cli command
 
 #### Fixed
 * fastp runs now produce consistent outputs for onco runs on reruns
