@@ -3,6 +3,7 @@
 #### Changed
 * Updated AnnotSV + annotations to v3.5.10
 * Pass the AnnotSV annotation db dirpath as a workflow input
+* Update sentieon to `202503.05`
 
 ### 3.30.0
 
