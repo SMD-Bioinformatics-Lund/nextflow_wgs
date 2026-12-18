@@ -78,7 +78,7 @@ workflow CALL_SNVS {
 }
 
 process bqsr {
-	cpus 40
+	cpus params.big_cpu
 	errorStrategy 'retry'
 	maxErrors 5
 	tag "$id"
@@ -125,7 +125,7 @@ def bqsr_version(task) {
 }
 
 process dnascope {
-	cpus 54
+	cpus params.bigger_cpu
 	memory '100 GB'
 	// 12 GB peak giab //
 	time '4h'

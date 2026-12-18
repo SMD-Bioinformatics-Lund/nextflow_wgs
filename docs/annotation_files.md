@@ -1,6 +1,6 @@
 # Annotation files
 
-To run the pipeline, you need to setup a number of annotation files. Default values are specified in the `configs/nextflow.hopper.config`. A summary of the required annotation files is shown below.
+To run the pipeline, you need to set up a number of annotation files. Default paths for Hopper and Hollywood are specified in `configs/nextflow.common.config`. A summary of the required annotation files is shown below.
 
 | Parameter                 | Function             | Format          | Description                                                                                                                                                                                                                                             |
 | ------------------------- | -------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

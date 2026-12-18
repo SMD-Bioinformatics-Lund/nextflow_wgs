@@ -983,7 +983,7 @@ def fastp_version(task) {
 
 
 process bwa_align {
-	cpus 50
+	cpus params.bigger_cpu
 	memory '100 GB' 	// 64 GB peak giab //
 	scratch true
 	stageInMode 'copy'
@@ -1034,7 +1034,7 @@ def bwa_align_versions(task) {
 }
 
 process markdup {
-	cpus 40
+	cpus params.big_cpu
 	errorStrategy 'retry'
 	maxErrors 5
 	tag "$id"
@@ -1170,7 +1170,7 @@ process dedupdummy {
 
 //Collect various QC data:
 process sentieon_qc {
-	cpus 52
+	cpus params.bigger_cpu
 	memory '30 GB'
 	tag "$id"
 	time '2h'
