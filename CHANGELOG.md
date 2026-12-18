@@ -6,6 +6,10 @@
 #### Changed
 * Updated AnnotSV + annotations to v3.5.10
 * Pass the AnnotSV annotation db dirpath as a workflow input
+* Migrate SV calling to workflow `CALL_SVS`
+
+#### Fixed 
+- `cnvkit_scatter` now calls correct version helper function` 
 
 ### 3.30.0
 
