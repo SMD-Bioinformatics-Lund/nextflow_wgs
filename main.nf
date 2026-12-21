@@ -1,6 +1,5 @@
 #!/usr/bin/env nextflow
 
-
 include { CALL_AND_ANNOTATE_STRS } from './workflows/call_and_annotate_strs.nf'
 include { CALL_SNVS              } from './workflows/call_snvs.nf'
 include { IDSNP_CALL             } from './modules/idsnp.nf'
@@ -16,6 +15,7 @@ include { SPLIT_NORMALIZE_SNVS   } from './workflows/split_normalize_snvs.nf'
 include { VALIDATE_PARAMETERS    } from './workflows/validate_params.nf'
 include { VALIDATE_SAMPLES_CSV   } from './workflows/validate_csv.nf'
 include { PREPARE_INPUT_AND_META_CHANNELS } from './workflows/prepare_input_and_meta_channels.nf'
+include { PRS_ANALYSIS } from './workflows/prs.nf'
 
 include { vcfHasVariants; validateLoqusdbDestinations } from './workflows/util.nf'
 
@@ -34,8 +34,8 @@ workflow {
 	//       outdir and subdir need to be combined in new var, re-setting
 	//       params.outdir won't work.
 	input_csv_line_count = file(params.csv).countLines()
-	val_analysis_mode = input_csv_line_count > 2 ? "family" : "single"
-	val_is_trio = input_csv_line_count > 3 ? true : false
+	val_analysis_mode = (!params.run_prs && input_csv_line_count > 2) ? "family" : "single"
+	val_is_trio = (!params.run_prs && input_csv_line_count > 3) ? true : false
 	val_run_gatkcov = params.gatkcov ? true : false
 
 	// Check whether genome assembly is indexed //
@@ -140,7 +140,7 @@ workflow {
 	combine_versions(
 		ch_samplesheet
 			.first()
-			.map{ row -> row.group },
+			.map{ row -> row.group ?: row.id },
 		ch_versions
 	)
 
@@ -286,7 +286,9 @@ workflow NEXTFLOW_WGS {
 					tuple(group, id, ref_part, refpart_path)
 			} : channel.empty()
 
-	genes_analyzed(ch_proband_meta)
+        if (!params.run_prs) {
+            genes_analyzed(ch_proband_meta)
+        }
 	rename_bam(ch_bam_start) // See process for more info about why this is needed.
 	copy_bam(rename_bam.out.bam_bai)
 	bamtoyaml(ch_bam_start)
@@ -326,6 +328,12 @@ workflow NEXTFLOW_WGS {
 
 		ch_versions = ch_versions.mix(bwa_align.out.versions.first())
 		ch_versions = ch_versions.mix(markdup.out.versions.first())
+	}
+
+	// PRS IMPUTATION & SCORING //
+	if (params.run_prs) {
+		PRS_ANALYSIS(ch_bam_bai, ch_sample_meta)
+		ch_versions = ch_versions.mix(PRS_ANALYSIS.out.versions)
 	}
 
 	// POST SEQ QC //
@@ -870,13 +878,14 @@ workflow NEXTFLOW_WGS {
 		val_skip_cdm_cron
 	)
 
-	// OUTPUT INFO
-	output_files(ch_output_info.groupTuple())
-	// SCOUT YAML
-	create_yaml(
-        ch_proband_meta.join(ch_ped_base).join(output_files.out.yaml_INFO),
-        val_analysis_type
-    )
+	// OUTPUT INFO & SCOUT YAML
+	if (!params.run_prs) {
+		output_files(ch_output_info.groupTuple())
+		create_yaml(
+			ch_proband_meta.join(ch_ped_base).join(output_files.out.yaml_INFO),
+			val_analysis_type
+		)
+	}
 	emit:
 		versions = ch_versions
 }
