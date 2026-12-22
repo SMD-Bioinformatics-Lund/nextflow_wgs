@@ -2,20 +2,20 @@ nextflow.enable.dsl=2
 
 def sampleMeta(row) {
 	[
-		group: row.group,
+		group: row.group ?: row.id,
 		id: row.id,
-		type: row.type,
-		sex: row.sex,
-		mother: row.mother,
-		father: row.father,
-		diagnosis: row.diagnosis,
-		phenotype: row.phenotype,
+		type: row.type ?: "proband",
+		sex: row.sex ?: "U",
+		mother: row.mother ?: "0",
+		father: row.father ?: "0",
+		diagnosis: row.diagnosis ?: "",
+		phenotype: row.phenotype ?: "affected",
 		assay: row.assay,
 		platform: row.platform,
 		clarity_sample_id: row.clarity_sample_id,
 		sequencing_run: row.sequencing_run,
 		n_reads: row.containsKey("n_reads") ? row.n_reads : null,
-		analysis: row.containsKey("analysis") ? row.analysis : false,
+		analysis: row.containsKey("analysis") ? row.analysis : row.assay,
 		ffpe: row.containsKey("ffpe") ? row.ffpe : false,
 		priority: row.containsKey("priority") ? (row.priority == "highest" ? "prioritized" : "") : ""
 	]
@@ -103,7 +103,7 @@ workflow PREPARE_INPUT_AND_META_CHANNELS {
 
 	ch_proband_meta = ch_samplesheet
 		.filter { row ->
-			row.type == "proband"
+			params.run_prs || row.type == "proband"
 		}
 		.map { row ->
 			def meta = sampleMeta(row)

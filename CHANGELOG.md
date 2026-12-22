@@ -1,11 +1,13 @@
 ### Unreleased
 
-#### Added 
+#### Added
 * Add Github repo `CODEOWNERS` file
+* Add `PRS-CAD` profile and `PRS_ANALYSIS` workflow for low-pass WGS imputation (GLIMPSE2), ancestry-adjusted PRS scoring (`pgsc_calc`), and clinical HTML reporting
 
 #### Changed
 * Updated AnnotSV + annotations to v3.5.10
 * Pass the AnnotSV annotation db dirpath as a workflow input
+* Support minimal LIMS CSV columns in `VALIDATE_SAMPLES_CSV` and `PREPARE_INPUT_AND_META_CHANNELS` when `run_prs` is enabled
 
 ### 3.30.0
 
