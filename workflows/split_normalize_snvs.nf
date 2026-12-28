@@ -133,7 +133,8 @@ process wgs_dpaf_filter {
     
     script:
     """
-    wgs_DPAF_filter.pl ${vcf} | bgzip -c > ${group}.norm.uniq.DPAF.vcf.gz
+    set -o pipefail
+    wgs_DPAF_filter.pl "${vcf}" | bgzip -c > ${group}.norm.uniq.DPAF.vcf.gz
     tabix -p vcf ${group}.norm.uniq.DPAF.vcf.gz
 
     ${wgs_dpaf_filter_version(task)}
