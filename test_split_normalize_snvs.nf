@@ -8,6 +8,7 @@ params.combined_vcf = null
 params.genome_file = null
 params.intersect_bed = null
 params.group = null
+params.proband = null
 
 include { SPLIT_NORMALIZE_SNVS } from './workflows/split_normalize_snvs.nf'
 
@@ -26,6 +27,7 @@ workflow {
     log.info "Testing SPLIT_NORMALIZE_SNVS on ${vcf} with outputs in ${params.snv_vcf_dir}"
     SPLIT_NORMALIZE_SNVS(
         channel.of(tuple(group, vcf, tbi)),
+        channel.of(tuple(group, params.proband == null ? '' : params.proband.toString())),
         file(params.intersect_bed, checkIfExists: true),
         file(params.genome_file, checkIfExists: true),
         file("${params.genome_file}.fai", checkIfExists: true)

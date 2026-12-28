@@ -7,6 +7,7 @@ workflow SPLIT_NORMALIZE_SNVS {
 
     take:
     ch_family_snv_vcf_idx // channel: [val(group_id), path(family_vcf), path(family_tbi)]
+    ch_proband_ids        // channel: [val(group_id), val(proband_id)]
     val_intersect_bed     // path value: BED file used for intersecting normalized SNVs.
     val_genome_fasta      // path value: Reference FASTA used by bcftools norm.
     val_genome_fai        // path value: Reference FASTA index used by bcftools norm.
@@ -16,7 +17,9 @@ workflow SPLIT_NORMALIZE_SNVS {
     
     bcftools_norm_sort(ch_family_snv_vcf_idx, val_genome_fasta, val_genome_fai)
     vcflib_vcfuniq(bcftools_norm_sort.out.vcf_tbi)
-    wgs_dpaf_filter(vcflib_vcfuniq.out.vcf_tbi)
+    ch_dpaf_input = vcflib_vcfuniq.out.vcf_tbi
+        .join(ch_proband_ids, by: 0, failOnDuplicate: true, failOnMismatch: true)
+    wgs_dpaf_filter(ch_dpaf_input)
     bedtools_intersect(wgs_dpaf_filter.out.vcf_tbi, val_intersect_bed)
     bgzip_tabix(bedtools_intersect.out.intersected_vcf)
     
@@ -60,17 +63,17 @@ process bcftools_norm_sort {
     bcftools norm -m -any --multi-overlaps 0 -c w -f "${genome_fasta}" "${vcf}" |\\
         bcftools sort -O z --write-index=tbi -o ${group}.norm.vcf.gz
 
-    ${bcftools_norm_version(task)}
+    ${bcftools_version(task)}
     """
 
     stub:
     """
     touch "${group}.norm.vcf.gz"
     touch "${group}.norm.vcf.gz.tbi"
-    ${bcftools_norm_version(task)}
+    ${bcftools_version(task)}
     """
 }
-def bcftools_norm_version(task) {
+def bcftools_version(task) {
 	"""
 	cat <<-END_VERSIONS > ${task.process}_versions.yml
 	${task.process}:
@@ -123,38 +126,46 @@ process wgs_dpaf_filter {
 	tag "$group"
 	memory '10 GB'
 	time '1h'
-    container "${params.container_perl}"
+    container "${params.container_bcftools}"
     
     input:
-		tuple val(group), path(vcf), path(idx)
+        tuple val(group), path(vcf), path(idx), val(proband)
     output:
         tuple val(group), path("${group}.norm.uniq.DPAF.vcf.gz"), path("${group}.norm.uniq.DPAF.vcf.gz.tbi"), emit: vcf_tbi
         path "*versions.yml", emit: versions
     
     script:
+    def sampleId = proband.replace("'", "'\\''")
+    def out = "${group}.norm.uniq.DPAF.vcf.gz"
     """
     set -o pipefail
-    wgs_DPAF_filter.pl "${vcf}" | bgzip -c > ${group}.norm.uniq.DPAF.vcf.gz
-    tabix -p vcf ${group}.norm.uniq.DPAF.vcf.gz
+    i=\$(bcftools query -l "${vcf}" | awk -v id='${sampleId}' '
+        ("x" \$0) == ("x" id) { idx=NR-1; n++ }
+        END {
+            if (id == "" && NR == 1) print 0
+            else if (n == 1) print idx
+            else { print "Expected one matching --proband sample: " id > "/dev/stderr"; exit 1 }
+        }')
 
-    ${wgs_dpaf_filter_version(task)}
+    # A passing proband ALT overrides low parental support. Otherwise every sample must pass.
+    # On split records AD[:1] is the ALT depth, and 5 * AD >= DP means VAF >= 20%.
+    child="GT[\$i]~'1' && FMT/DP[\$i]>0 && FMT/AD[\$i:1]>=3 && 5*FMT/AD[\$i:1]>=FMT/DP[\$i]"
+    family='N_PASS(FMT/DP>0 & (GT!~"1" | (FMT/AD[:1]>=3 & 5*FMT/AD[:1]>=FMT/DP)))=N_SAMPLES'
+    bcftools view -i "(\$child) || (\$family)" -Oz --write-index=tbi -o "${out}" "${vcf}"
+
+    total=\$(bcftools index -n "${vcf}")
+    kept=\$(bcftools index -n "${out}")
+    echo "DPAF records processed=\$total retained=\$kept removed=\$((total-kept))" >&2
+
+    ${bcftools_version(task)}
     """
 
     stub:
     """
     touch "${group}.norm.uniq.DPAF.vcf.gz"
     touch "${group}.norm.uniq.DPAF.vcf.gz.tbi"
-    ${wgs_dpaf_filter_version(task)}
+    ${bcftools_version(task)}
     """
-}
-def wgs_dpaf_filter_version(task) {
-	"""
-	cat <<-END_VERSIONS > ${task.process}_versions.yml
-	${task.process}:
-	    bgzip: \$(echo \$(bgzip --version 2>&1) | sed 's/^.*(htslib) // ; s/ Copyright.*//')
-	    tabix: \$(echo \$(tabix --version 2>&1) | sed 's/^.*(htslib) // ; s/ Copyright.*//')
-	END_VERSIONS
-	"""
 }
 process bedtools_intersect {
 	cpus 2

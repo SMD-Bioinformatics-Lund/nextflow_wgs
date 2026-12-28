@@ -406,7 +406,8 @@ workflow NEXTFLOW_WGS {
 			val_vcfanno_lua,
 			val_run_freebayes
 		)
-		SPLIT_NORMALIZE_SNVS(CALL_SNVS.out.group_vcf_tbi, val_intersect_bed, val_genome_fasta, val_genome_fai)
+		ch_proband_ids = ch_proband_meta.map { group, id, meta -> tuple(group, id) }
+		SPLIT_NORMALIZE_SNVS(CALL_SNVS.out.group_vcf_tbi, ch_proband_ids, val_intersect_bed, val_genome_fasta, val_genome_fai)
 		ch_snv_vcf_tbi_normalized_unique = SPLIT_NORMALIZE_SNVS.out.vcf_tbi_normalized_unique
 		ch_snv_vcf_tbi_full = SPLIT_NORMALIZE_SNVS.out.vcf_tbi_full
 		ch_snv_vcf_tbi_intersected = SPLIT_NORMALIZE_SNVS.out.vcf_tbi_intersected
