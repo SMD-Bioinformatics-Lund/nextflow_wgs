@@ -1,3 +1,8 @@
+// The standalone test publishes every stage and its index for comparison.
+def publishStages = params.containsKey('snv_vcf_dir')
+def vcfDir = publishStages ? params.snv_vcf_dir : "${params.outdir}/${params.subdir}/vcf"
+def vcfPattern = publishStages ? '*.vcf.gz*' : '*.vcf.gz'
+
 workflow SPLIT_NORMALIZE_SNVS {
 
     take:
@@ -9,14 +14,12 @@ workflow SPLIT_NORMALIZE_SNVS {
     main:
     ch_versions = channel.empty()
     
-    vcflib_vcfbreakmulti(ch_family_snv_vcf_idx)
-    bcftools_norm_sort(vcflib_vcfbreakmulti.out.vcf_tbi, val_genome_fasta, val_genome_fai)
+    bcftools_norm_sort(ch_family_snv_vcf_idx, val_genome_fasta, val_genome_fai)
     vcflib_vcfuniq(bcftools_norm_sort.out.vcf_tbi)
     wgs_dpaf_filter(vcflib_vcfuniq.out.vcf_tbi)
     bedtools_intersect(wgs_dpaf_filter.out.vcf_tbi, val_intersect_bed)
     bgzip_tabix(bedtools_intersect.out.intersected_vcf)
     
-    ch_versions = ch_versions.mix(vcflib_vcfbreakmulti.out.versions.first())
     ch_versions = ch_versions.mix(bcftools_norm_sort.out.versions.first())
     ch_versions = ch_versions.mix(vcflib_vcfuniq.out.versions.first())
     ch_versions = ch_versions.mix(wgs_dpaf_filter.out.versions.first())
@@ -31,50 +34,13 @@ workflow SPLIT_NORMALIZE_SNVS {
     versions                = ch_versions                    // channel: [ path(versions) ]
 }
 
-process vcflib_vcfbreakmulti {
-    cpus 2
-	tag "$group"
-	memory '10 GB'
-	time '1h'
-    container "${params.container_vcflib}"
-    
-    input:
-		tuple val(group), path(vcf), path(idx)
-    output:
-	    tuple val(group), path("${group}.multibreak.vcf.gz"), path("${group}.multibreak.vcf.gz.tbi"), emit: vcf_tbi
-        path "*versions.yml", emit: versions
-
-    script:
-    """
-    vcfbreakmulti ${vcf} | bgzip -c > ${group}.multibreak.vcf.gz
-    tabix -p vcf ${group}.multibreak.vcf.gz
-
-    ${vcflib_vcfbreakmulti_version(task)}
-    """
-
-    stub:
-    """
-    touch "${group}.multibreak.vcf.gz"
-    touch "${group}.multibreak.vcf.gz.tbi"
-    ${vcflib_vcfbreakmulti_version(task)}
-    """
-}
-def vcflib_vcfbreakmulti_version(task) {
-	"""
-	cat <<-END_VERSIONS > ${task.process}_versions.yml
-	${task.process}:
-	    vcflib: 1.0.12
-	END_VERSIONS
-	"""
-}
-
 process bcftools_norm_sort {
     cpus 2
 	tag "$group"
 	memory '10 GB'
 	time '1h'
     container "${params.container_bcftools}"
-    publishDir "${params.outdir}/${params.subdir}/vcf", mode: 'copy', overwrite: true, pattern: '*.vcf.gz'
+    publishDir vcfDir, mode: 'copy', overwrite: true, pattern: vcfPattern
     
     input:
         tuple val(group), path(vcf), path(idx)
@@ -89,7 +55,9 @@ process bcftools_norm_sort {
     //        and adding --rm-dup flag to norm
     script:
     """
-    bcftools norm -m-both -c w -f ${genome_fasta} ${vcf} |\
+    set -o pipefail
+    # Split GT, AD and PL together. DPAF expects AD[1] to count the current ALT.
+    bcftools norm -m -any --multi-overlaps 0 -c w -f "${genome_fasta}" "${vcf}" |\\
         bcftools sort -O z --write-index=tbi -o ${group}.norm.vcf.gz
 
     ${bcftools_norm_version(task)}
@@ -113,6 +81,7 @@ def bcftools_norm_version(task) {
 
 process vcflib_vcfuniq {
     cpus 2
+    publishDir vcfDir, mode: 'copy', overwrite: true, pattern: vcfPattern, enabled: publishStages
 	tag "$group"
 	memory '10 GB'
 	time '1h'
@@ -150,7 +119,7 @@ def vcflib_vcfuniq_version(task) {
 
 process wgs_dpaf_filter {
     cpus 2
-	publishDir "${params.outdir}/${params.subdir}/vcf", mode: 'copy', overwrite: true, pattern: '*.vcf.gz'
+	publishDir vcfDir, mode: 'copy', overwrite: true, pattern: vcfPattern
 	tag "$group"
 	memory '10 GB'
 	time '1h'
@@ -227,7 +196,7 @@ def bedtool_intersect_version(task) {
 }
 process bgzip_tabix {
 	cpus 2
-    publishDir "${params.outdir}/${params.subdir}/vcf", mode: 'copy', overwrite: true, pattern: '*.vcf.gz'
+    publishDir vcfDir, mode: 'copy', overwrite: true, pattern: vcfPattern
 	tag "$group"
 	memory '10 GB'
 	time '1h'
