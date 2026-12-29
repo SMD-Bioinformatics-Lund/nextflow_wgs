@@ -209,7 +209,10 @@ sub compoundsolver {
 
 	my %ID_VAR;
 	foreach my $id (@snv_GT) {
-		$ID_VAR{ $id->{_sample_id} } = $id->{GT};
+		# Compare unphased copies only. Keep the original GT for VCF output.
+		my $gt = $id->{GT} // '';
+		$gt =~ tr{|}{/};
+		$ID_VAR{ $id->{_sample_id} } = $gt eq '1/0' ? '0/1' : $gt;
 	}
 	## SV GENOTYPES
 	my $sv_proband;
@@ -346,7 +349,7 @@ sub readSV {
 		for my $ind ( 0..scalar(@$gt)-1 ) {
 			my $GT = $A->{GT}->[$ind]->{GT};
 			$GT =~ s/\./0/g;
-			my @sum_GT = split/\//,$GT;
+			my @sum_GT = split m{[/|]}, $GT;
 			my $sum = 0;
 			foreach (@sum_GT) { $sum = $_ + $sum;  }
 			$INFO{ $A->{GT}->[$ind]->{_sample_id} } = $sum;
