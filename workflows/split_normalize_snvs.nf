@@ -1,8 +1,3 @@
-// The standalone test publishes every stage and its index for comparison.
-def publishStages = params.containsKey('snv_vcf_dir')
-def vcfDir = publishStages ? params.snv_vcf_dir : "${params.outdir}/${params.subdir}/vcf"
-def vcfPattern = publishStages ? '*.vcf.gz*' : '*.vcf.gz'
-
 workflow SPLIT_NORMALIZE_SNVS {
 
     take:
@@ -13,6 +8,14 @@ workflow SPLIT_NORMALIZE_SNVS {
     val_genome_fai        // path value: Reference FASTA index used by bcftools norm.
 
     main:
+    if (!(params.dpaf_min_alt_depth ==~ /[0-9]+/)) {
+        error 'dpaf_min_alt_depth must be a non-negative integer'
+    }
+    if (!(params.dpaf_min_vaf_percent ==~ /[0-9]+(?:\.[0-9]+)?/) ||
+        params.dpaf_min_vaf_percent.toString().toBigDecimal() > 100) {
+        error 'dpaf_min_vaf_percent must be a percentage between 0 and 100'
+    }
+
     ch_versions = channel.empty()
     
     bcftools_norm_sort(ch_family_snv_vcf_idx, val_genome_fasta, val_genome_fai)
@@ -43,7 +46,7 @@ process bcftools_norm_sort {
 	memory '10 GB'
 	time '1h'
     container "${params.container_bcftools}"
-    publishDir vcfDir, mode: 'copy', overwrite: true, pattern: vcfPattern
+    publishDir "${params.outdir}/${params.subdir}/vcf", mode: 'copy', overwrite: true, pattern: '*.vcf.gz'
     
     input:
         tuple val(group), path(vcf), path(idx)
@@ -84,7 +87,6 @@ def bcftools_version(task) {
 
 process vcflib_vcfuniq {
     cpus 2
-    publishDir vcfDir, mode: 'copy', overwrite: true, pattern: vcfPattern, enabled: publishStages
 	tag "$group"
 	memory '10 GB'
 	time '1h'
@@ -122,7 +124,7 @@ def vcflib_vcfuniq_version(task) {
 
 process wgs_dpaf_filter {
     cpus 2
-	publishDir vcfDir, mode: 'copy', overwrite: true, pattern: vcfPattern
+	publishDir "${params.outdir}/${params.subdir}/vcf", mode: 'copy', overwrite: true, pattern: '*.vcf.gz'
 	tag "$group"
 	memory '10 GB'
 	time '1h'
@@ -137,6 +139,8 @@ process wgs_dpaf_filter {
     script:
     def sampleId = proband.replace("'", "'\\''")
     def out = "${group}.norm.uniq.DPAF.vcf.gz"
+    def minAD = params.dpaf_min_alt_depth
+    def minVafPct = params.dpaf_min_vaf_percent
     """
     set -o pipefail
     i=\$(bcftools query -l "${vcf}" | awk -v id='${sampleId}' '
@@ -148,14 +152,14 @@ process wgs_dpaf_filter {
         }')
 
     # A passing proband ALT overrides low parental support. Otherwise every sample must pass.
-    # On split records AD[:1] is the ALT depth, and 5 * AD >= DP means VAF >= 20%.
-    child="GT[\$i]~'1' && FMT/DP[\$i]>0 && FMT/AD[\$i:1]>=3 && 5*FMT/AD[\$i:1]>=FMT/DP[\$i]"
-    family='N_PASS(FMT/DP>0 & (GT!~"1" | (FMT/AD[:1]>=3 & 5*FMT/AD[:1]>=FMT/DP)))=N_SAMPLES'
+    # Compare 100 * ALT depth against the configured percentage of total depth.
+    child="GT[\$i]~'1' && FMT/DP[\$i]>0 && FMT/AD[\$i:1]>=${minAD} && 100*FMT/AD[\$i:1]>=${minVafPct}*FMT/DP[\$i]"
+    family='N_PASS(FMT/DP>0 & (GT!~"1" | (FMT/AD[:1]>=${minAD} & 100*FMT/AD[:1]>=${minVafPct}*FMT/DP)))=N_SAMPLES'
     bcftools view -i "(\$child) || (\$family)" -Oz --write-index=tbi -o "${out}" "${vcf}"
 
     total=\$(bcftools index -n "${vcf}")
     kept=\$(bcftools index -n "${out}")
-    echo "DPAF records processed=\$total retained=\$kept removed=\$((total-kept))" >&2
+    echo "DPAF records processed=\$total retained=\$kept removed=\$((total-kept)) min_alt_depth=${minAD} min_vaf_percent=${minVafPct}" >&2
 
     ${bcftools_version(task)}
     """
@@ -208,7 +212,7 @@ def bedtool_intersect_version(task) {
 }
 process bgzip_tabix {
 	cpus 2
-    publishDir vcfDir, mode: 'copy', overwrite: true, pattern: vcfPattern
+    publishDir "${params.outdir}/${params.subdir}/vcf", mode: 'copy', overwrite: true, pattern: '*.vcf.gz'
 	tag "$group"
 	memory '10 GB'
 	time '1h'
