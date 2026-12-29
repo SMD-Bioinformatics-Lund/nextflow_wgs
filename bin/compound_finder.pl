@@ -9,8 +9,9 @@ use lib dirname (__FILE__);
 use vcf2 qw( parse_vcf );
 use ggModel qw(gm);
 
-my %opt = ();
-GetOptions( \%opt, 'sv=s', 'snv=s', 'ped=s', 'skipsv', 'osnv=s', 'osv=s' );
+my %opt = ('min-alt-depth' => 3, 'min-vaf-percent' => 20);
+GetOptions( \%opt, 'sv=s', 'snv=s', 'ped=s', 'skipsv', 'osnv=s', 'osv=s',
+    'min-alt-depth=i', 'min-vaf-percent=f' ) or die "Invalid compound finder options\n";
 my @files = checkoptions(\%opt);
 my $svfile = $opt{sv};
 my $snvfile = $opt{snv};
@@ -201,59 +202,47 @@ else {
 }
 
 close LOG;
+
+# Compare only fully called diploid genotypes, preserving the original VCF fields.
+sub compound_gt {
+	my $gt = shift // '';
+	return '0/1' if $gt =~ /^(?:0[\/|]1|1[\/|]0)$/;
+	return '0/0' if $gt =~ /^0[\/|]0$/;
+	return '';
+}
+
+# A passing proband can retain a site even when a parent's SNV call fails DPAF.
+sub parent_passes_dpaf {
+	my ($sample, $gt) = @_;
+	my $dp = $sample->{DP} // '';
+	return 0 unless $dp =~ /^\d+$/ && $dp > 0;
+	return 1 if $gt eq '0/0';
+	my $ad = (split /,/, $sample->{AD} // '')[1];
+	return defined $ad && $ad =~ /^\d+$/ && $ad >= $opt{'min-alt-depth'}
+		&& 100 * $ad >= $opt{'min-vaf-percent'} * $dp;
+}
+
 sub compoundsolver {
 	my ($SV, $SNV) = @_;
-	my @snv_GT = @$SNV;
-
-	my $check = 0;
-
-	my %ID_VAR;
-	foreach my $id (@snv_GT) {
-		# Compare unphased copies only. Keep the original GT for VCF output.
-		my $gt = $id->{GT} // '';
-		$gt =~ tr{|}{/};
-		$ID_VAR{ $id->{_sample_id} } = $gt eq '1/0' ? '0/1' : $gt;
+	my $sv = $SV->{genotypes};
+	my %snv;
+	foreach my $sample (@$SNV) {
+		my $id = $sample->{_sample_id};
+		my $gt = compound_gt($sample->{GT});
+		next if ($id eq $father || $id eq $mother) && !parent_passes_dpaf($sample, $gt);
+		$snv{$id} = $gt;
 	}
-	## SV GENOTYPES
-	my $sv_proband;
-	if ($SV->{$proband} == 1 ) { $sv_proband = $SV->{$proband}; } 
-	my $sv_mother;
-	if ($SV->{$mother} == 1 ) { $sv_mother = $SV->{$mother}; }
-	my $sv_father;
-	if ($SV->{$father} == 1 ) { $sv_father = $SV->{$father}; }
-	## Is SNV in proband as Heterozygous?
-	if ($ID_VAR{$proband} eq "0/1" ) {
-		## if above is true, is SV variant in proband?
-		if (defined $sv_proband) {
-			#print "$ID_VAR{$proband}\t$SV->{$proband}\n";
-			## if father heterozygous and mother homozygous for ref
-			if ($ID_VAR{$father} eq "0/1" && $ID_VAR{$mother} eq "0/0") {
-				## does mother carry SV-variant in heterozygous form and father not?
-				if (defined $sv_mother && !defined $sv_father) {
-					#print "$proband:$ID_VAR{$proband}|0/$sv_proband\t$father:$ID_VAR{$father}|0/0\t$mother:$ID_VAR{$mother}|0/1\t";
-					$check = 1;
-				}
-			}
-			## if mother heterozygous and father homozygous for ref
-			elsif ($ID_VAR{$father} eq "0/0" && $ID_VAR{$mother} eq "0/1") {
-				## does mother carry SV-variant in heterozygous form and father not?
-				if (!defined $sv_mother && defined $sv_father) {
-					#print "$proband:$ID_VAR{$proband}|0/$sv_proband\t$father:$ID_VAR{$father}|0/1\t$mother:$ID_VAR{$mother}|0/0\t";
-					$check = 1;
-				}
-			}
-			## else neither parents are heterozygous or both are
-			else {
-				$check = 0;
-				
-			}
-		}
-		## else, variant not in proband, not of interest.
-		else {
-			$check = 0;
-		}
+
+	# Both parents must have an explicit call for both variants.
+	foreach my $id ($proband, $father, $mother) {
+		return 0 unless $snv{$id} && $sv->{$id};
 	}
-	return $check;
+	return 0 unless $snv{$proband} eq '0/1' && $sv->{$proband} eq '0/1';
+	return 1 if $snv{$father} eq '0/1' && $snv{$mother} eq '0/0'
+	         && $sv->{$father} eq '0/0' && $sv->{$mother} eq '0/1';
+	return 1 if $snv{$mother} eq '0/1' && $snv{$father} eq '0/0'
+	         && $sv->{$mother} eq '0/0' && $sv->{$father} eq '0/1';
+	return 0;
 }
 
 sub checkoptions {
@@ -345,14 +334,8 @@ sub readSV {
 		## GeneticModel ##
 		$INFO{ RankScore } = $A->{INFO}->{RankScore};
 		## GT ##
-		my $gt = $A->{GT};
-		for my $ind ( 0..scalar(@$gt)-1 ) {
-			my $GT = $A->{GT}->[$ind]->{GT};
-			$GT =~ s/\./0/g;
-			my @sum_GT = split m{[/|]}, $GT;
-			my $sum = 0;
-			foreach (@sum_GT) { $sum = $_ + $sum;  }
-			$INFO{ $A->{GT}->[$ind]->{_sample_id} } = $sum;
+		foreach my $sample (@{ $A->{GT} }) {
+			$INFO{genotypes}->{ $sample->{_sample_id} } = compound_gt($sample->{GT});
 		}
 
 		## CHROMOSOME -> VARIANT -> ABOVE HASH
