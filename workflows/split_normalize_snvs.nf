@@ -160,10 +160,10 @@ process wgs_dpaf_filter {
             else { print "Expected one matching --proband sample: " id > "/dev/stderr"; exit 1 }
         }')
 
-    # A passing proband ALT overrides low parental support. Otherwise every sample must pass.
+    # Require fully called genotypes. A passing proband ALT overrides missing or weak parents.
     # Compare 100 * ALT depth against the configured percentage of total depth.
-    child="GT[\$i]~'1' && FMT/DP[\$i]>0 && FMT/AD[\$i:1]>=${minAD} && 100*FMT/AD[\$i:1]>=${minVafPct}*FMT/DP[\$i]"
-    family='N_PASS(FMT/DP>0 & (GT!~"1" | (FMT/AD[:1]>=${minAD} & 100*FMT/AD[:1]>=${minVafPct}*FMT/DP)))=N_SAMPLES'
+    child="GT[\$i]='alt' && FMT/DP[\$i]>0 && FMT/AD[\$i:1]>=${minAD} && 100*FMT/AD[\$i:1]>=${minVafPct}*FMT/DP[\$i]"
+    family='N_PASS(FMT/DP>0 & (GT="ref" | (GT="alt" & FMT/AD[:1]>=${minAD} & 100*FMT/AD[:1]>=${minVafPct}*FMT/DP)))=N_SAMPLES'
     bcftools view -i "(\$child) || (\$family)" -Oz --write-index=tbi -o "${out}" "${vcf}"
 
     total=\$(bcftools index -n "${vcf}")

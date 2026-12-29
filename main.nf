@@ -3234,6 +3234,8 @@ process compound_finder {
 		"""
 		compound_finder.pl \\
 			--sv $sv_vcf --ped $ped --snv $snv_vcf \\
+			--min-alt-depth ${params.dpaf_min_alt_depth} \\
+			--min-vaf-percent ${params.dpaf_min_vaf_percent} \\
 			--osv ${group_score}.sv.rescored.sorted.vcf \\
 			--osnv ${group_score}.snv.rescored.sorted.vcf \\
 			--skipsv
