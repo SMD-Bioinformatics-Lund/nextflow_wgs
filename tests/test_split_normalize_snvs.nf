@@ -12,7 +12,7 @@ params.dpaf_min_alt_depth = 3
 params.dpaf_min_vaf_percent = 20
 
 // Isolate the workflow's normal publishDir even when an assay profile sets outdir.
-include { SPLIT_NORMALIZE_SNVS } from './workflows/split_normalize_snvs.nf' addParams(
+include { SPLIT_NORMALIZE_SNVS } from '../workflows/split_normalize_snvs.nf' addParams(
     outdir: workflow.workDir,
     subdir: "split_normalize_snvs-${workflow.sessionId}"
 )

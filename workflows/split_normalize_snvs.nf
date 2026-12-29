@@ -62,6 +62,15 @@ process bcftools_norm_sort {
     script:
     """
     set -o pipefail
+    # With Number=. bcftools copies all allele depths to every split record.
+    if ! bcftools view -h "${vcf}" | awk '
+        /^##FORMAT=</ && /[<,]ID=AD[,>]/ && /[<,]Number=R[,>]/ { found=1 }
+        END { exit !found }
+    '; then
+        echo "ERROR: ${vcf} must declare FORMAT/AD with Number=R before multiallelic splitting" >&2
+        exit 1
+    fi
+
     # Split GT, AD and PL together. DPAF expects AD[1] to count the current ALT.
     bcftools norm -m -any --multi-overlaps 0 -c w -f "${genome_fasta}" "${vcf}" |\\
         bcftools sort -O z --write-index=tbi -o ${group}.norm.vcf.gz
