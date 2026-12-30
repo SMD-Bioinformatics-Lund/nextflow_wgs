@@ -284,7 +284,7 @@ sub is_gzipped {
     my $fn = shift;
 
     my $file_str = `file -L $fn`;
-    return 1 if $file_str =~ /gzip compressed/;
+    return 1 if $file_str =~ /gzip (?:compressed|compatible)/;
     return 0;
 }
 
