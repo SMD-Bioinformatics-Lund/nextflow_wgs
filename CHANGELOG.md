@@ -4,6 +4,7 @@
 * Add Github repo `CODEOWNERS` file
 
 #### Changed
+* Run Flake8 on Python 3.12 and update PR checks to use GitHub Actions that support Node.js 24
 * Updated AnnotSV + annotations to v3.5.10
 * Pass the AnnotSV annotation db dirpath as a workflow input
 * removed vcfbreakmulti, replaced with bcftools command
